@@ -1,0 +1,135 @@
+<!-- app/templates/setup_farm.html -->
+{% extends "base.html" %}
+
+{% block content %}
+<div class="landing-container">
+    <div class="chat-interface">
+        <div class="chat-header">
+            <h2>Setting up {{ category_name }}</h2>
+            <p>Let's build your farming plan</p>
+        </div>
+        
+        <div class="chat-panel" style="box-shadow: none; border-radius: 0;">
+            <div class="chat-history" id="chatHistory" style="height: 300px;">
+                {% for msg in history %}
+                <div class="chat-message {{ 'user' if msg.sender == 'user' else 'ai' }}">
+                    <div class="bubble">{{ msg.text }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            
+            <div class="chat-input-group">
+                <input type="text" class="chat-input" id="chatInput" placeholder="Type your answer..." autofocus>
+                <button class="btn-send" onclick="sendReply()">Send</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="loginModal" class="modal">
+    <div class="modal-content">
+        <div id="modalFormContent">
+            <h2 style="text-align: center; color: #2d5016; margin-bottom: 10px;">Activate Autonomous Mode</h2>
+            <p style="text-align: center; margin-bottom: 25px; color: #666; font-size: 0.9rem;">
+                Secure your farm account to start real-time monitoring.
+            </p>
+            
+            <form id="activationForm" action="{{ url_for('farm.complete_setup') }}" method="POST" onsubmit="return handleActivation(event)">
+                {% if not current_user.is_authenticated %}
+                <input type="email" name="email" class="search-input" placeholder="Email Address" required 
+                       style="width: 100%; margin-bottom: 12px;">
+                
+                <div class="password-wrapper">
+                    <input type="password" id="mainPassword" name="password" class="search-input" 
+                           placeholder="Create Password" required autocomplete="new-password">
+                    <button type="button" class="toggle-pass" onclick="togglePass('mainPassword')">👁️</button>
+                </div>
+
+                <div class="password-wrapper">
+                    <input type="password" id="confirmPassword" name="confirm_password" class="search-input" 
+                           placeholder="Confirm Password" required autocomplete="new-password">
+                    <button type="button" class="toggle-pass" onclick="togglePass('confirmPassword')">👁️</button>
+                </div>
+                {% endif %}
+                
+                <button type="submit" class="btn-view" id="submitBtn" style="margin-top: 10px;">
+                    Activate My Farm
+                </button>
+            </form>
+        </div>
+
+        <div id="loadingState" class="hidden">
+            <div class="spinner-large"></div>
+            <div class="loading-text">Initializing Autonomous Engine...</div>
+            <p class="loading-subtext">Researching growth cycles and setting up your dashboard. Please wait...</p>
+        </div>
+    </div>
+</div>
+
+<script>
+async function sendReply() {
+    const input = document.getElementById('chatInput');
+    const val = input.value.trim();
+    if (!val) return;
+    
+    addBubble('user', val);
+    input.value = '';
+    
+    try {
+        const res = await fetch(window.location.href, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({message: val})
+        });
+        const data = await res.json();
+        
+        if (data.status === 'login_gate') {
+            addBubble('ai', data.history[data.history.length - 1].text);
+            setTimeout(() => {
+                document.getElementById('loginModal').classList.add('active');
+            }, 800);
+        } else if (data.status === 'continue') {
+            addBubble('ai', data.history[data.history.length - 1].text);
+        }
+    } catch (e) {
+        console.error("Chat Error:", e);
+    }
+}
+
+function addBubble(sender, text) {
+    const hist = document.getElementById('chatHistory');
+    const div = document.createElement('div');
+    div.className = `chat-message ${sender}`;
+    div.innerHTML = `<div class="bubble">${text}</div>`;
+    hist.appendChild(div);
+    hist.scrollTop = hist.scrollHeight;
+}
+
+function togglePass(id) {
+    const el = document.getElementById(id);
+    el.type = el.type === 'password' ? 'text' : 'password';
+}
+
+function handleActivation(event) {
+    const pass = document.getElementById('mainPassword');
+    const conf = document.getElementById('confirmPassword');
+
+    if (pass && conf && pass.value !== conf.value) {
+        alert("Passwords do not match. Please check again.");
+        return false;
+    }
+
+    document.getElementById('modalFormContent').classList.add('hidden');
+    document.getElementById('loadingState').classList.remove('hidden');
+    
+    return true; 
+}
+
+document.getElementById('chatInput').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        sendReply();
+    }
+});
+</script>
+{% endblock %}

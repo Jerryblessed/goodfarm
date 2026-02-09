@@ -1,0 +1,110 @@
+<!-- app/templates/landing.html -->
+{% extends "base.html" %}
+
+{% block content %}
+<div class="landing-container">
+    <div class="chat-interface">
+        <div class="chat-header">
+            <h2>Goodfarm Autonomous Assistant</h2>
+            <p>Select what you have in stock or upload new</p>
+        </div>
+        
+        <div class="category-buttons">
+            <div class="category-btn" onclick="loadInventory('plant')">
+                <div class="icon">🌱</div>
+                <div class="label">PLANT</div>
+            </div>
+            <div class="category-btn" onclick="loadInventory('animal')">
+                <div class="icon">🐄</div>
+                <div class="label">ANIMAL</div>
+            </div>
+        </div>
+        
+        <div id="recommendations" class="recommendations-grid" style="display: none;"></div>
+        
+        <div id="loading" class="loading" style="display: none;">
+            <div class="spinner"></div>
+            <p>Scanning Drive Inventory...</p>
+        </div>
+        
+        <input type="file" id="uploadFile" style="display: none;" accept="image/*" onchange="handleImageUpload(event)">
+    </div>
+</div>
+
+<script>
+let selectedType = '';
+
+async function loadInventory(type) {
+    selectedType = type;
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('recommendations').style.display = 'none';
+    
+    try {
+        const res = await fetch('/api/inventory', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({type: type})
+        });
+        const data = await res.json();
+        
+        const grid = document.getElementById('recommendations');
+        grid.innerHTML = '';
+        
+        const addCard = document.createElement('div');
+        addCard.className = 'rec-card';
+        addCard.style.border = '2px dashed #4a7c2c';
+        addCard.style.display = 'flex';
+        addCard.style.flexDirection = 'column';
+        addCard.style.alignItems = 'center';
+        addCard.style.justifyContent = 'center';
+        addCard.style.background = '#f8fff8';
+        addCard.onclick = () => document.getElementById('uploadFile').click();
+        addCard.innerHTML = `
+            <div style="font-size:3rem; color:#4a7c2c;">+</div>
+            <div class="name" style="margin-top:10px;">Upload New</div>
+        `;
+        grid.appendChild(addCard);
+
+        data.inventory.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'rec-card';
+            card.onclick = () => window.location.href = `/setup_farm/${encodeURIComponent(item.name)}/${type}`;
+            card.innerHTML = `
+                <img src="/api/category_image/${encodeURIComponent(item.name)}/${type}" onerror="this.style.display='none'">
+                <div class="name">${item.name}</div>
+            `;
+            grid.appendChild(card);
+        });
+        
+        grid.style.display = 'grid';
+    } catch (error) {
+        console.error(error);
+        alert('Error loading inventory');
+    } finally {
+        document.getElementById('loading').style.display = 'none';
+    }
+}
+
+async function handleImageUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    
+    document.getElementById('loading').style.display = 'block';
+    document.querySelector('#loading p').innerText = "Analyzing image...";
+    
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('type', selectedType);
+    
+    const res = await fetch('/api/identify_upload', { method: 'POST', body: formData });
+    const data = await res.json();
+    
+    if (data.name) {
+        window.location.href = `/setup_farm/${encodeURIComponent(data.name)}/${selectedType}`;
+    } else {
+        alert("Could not identify. Please try again.");
+        document.getElementById('loading').style.display = 'none';
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,32 @@
+<!-- app/templates/dashboard.html -->
+{% extends "base.html" %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 15px;">
+        <h2 style="color: #2d5016;">Your Farms ({{ farms|length }} Active)</h2>
+        <a href="{{ url_for('main.index') }}" class="btn-view" style="width: auto; display: inline-block; text-decoration: none;">+ Add New Farm</a>
+    </div>
+    
+    <div class="dashboard-grid">
+        {% for farm in farms %}
+        <div class="farm-card">
+            <img src="/api/category_image_by_id/{{ farm.category_id }}" onerror="this.src='https://placehold.co/300x150?text={{ farm.category.name }}'">
+            
+            <h3>{{ farm.category.name }}</h3>
+            <div class="meta">Started: {{ farm.start_date.strftime('%b %d, %Y') }}</div>
+            <div class="meta">Stage: {{ farm.current_stage }}</div>
+            
+            <span class="status {{ farm.status }}">{{ farm.status|upper }}</span>
+            
+            <a href="{{ url_for('farm.farm_detail', farm_token=farm.share_token) }}" class="btn-view">View Dashboard</a>
+        </div>
+        {% else %}
+        <div style="grid-column: 1/-1; text-align: center; padding: 60px; color: #999;">
+            <p>No farms yet. Start your first autonomous farm!</p>
+            <a href="{{ url_for('main.index') }}" class="btn-view" style="width: auto; display: inline-block;">Get Started</a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

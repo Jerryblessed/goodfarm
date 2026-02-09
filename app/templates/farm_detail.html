@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Include Marked.js for professional Markdown parsing -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<div class="farm-detail">
+    <div class="farm-header" style="display: flex; align-items: center; gap: 25px; background: white; padding: 25px; border-radius: 16px; margin-bottom: 20px;">
+        <img src="/api/category_image_by_id/{{ farm.category_id }}" style="width: 100px; height: 100px; border-radius: 12px; object-fit: cover;">
+        <div style="flex:1;">
+            <h2 style="margin:0;">{{ farm.category.name }}</h2>
+            <div style="color: #666; font-size: 0.9rem;">📍 {{ farm.location }} | Day {{ days_elapsed }}</div>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
+        <div class="tele-card" style="background: white; padding: 15px; border-radius: 12px;">
+            <small>TEMP</small><br><b id="live-temp">{{ p_temp }}</b>
+        </div>
+        <div class="tele-card" style="background: white; padding: 15px; border-radius: 12px;">
+            <small>MARKET</small><br><b id="live-price">{{ p_price }}</b>
+        </div>
+        <div class="tele-card" style="background: #e8f5e9; padding: 15px; border-radius: 12px;">
+             <small>ACTION</small><br><span id="live-action" style="font-size:0.9rem">{{ p_action }}</span>
+        </div>
+    </div>
+
+    <div class="chat-panel">
+        <div class="chat-history" id="chatHistory"></div>
+        
+        <div id="ai-thinking" style="display:none; padding: 10px; color: #666; font-style: italic;">
+            <span class="spinner" style="width:15px; height:15px; display:inline-block; vertical-align:middle; border-width:2px;"></span>
+            Analysing farm data...
+        </div>
+
+        <div id="media-preview-area" style="display:none; gap:10px; padding:10px; align-items:center;">
+            <div id="preview-container"></div>
+            <button onclick="clearMedia()" style="border:none; background:none; cursor:pointer; font-size:1.2rem;">❌</button>
+        </div>
+
+        <div class="chat-input-group" style="position: relative;">
+            <label for="file-upload" style="padding: 12px; cursor: pointer; font-size: 1.5rem;" title="Upload Image or Video">📎</label>
+            <input type="file" id="file-upload" style="display:none" accept="image/*,video/*" onchange="handleFileSelect(event)">
+            
+            <input type="text" class="chat-input" id="chatInput" placeholder="Ask question or upload media...">
+            <button class="btn-send" onclick="sendMessage()">➤</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function renderChat() {
+    const history = {{ farm.conversation_history_json|safe if farm.conversation_history_json else '[]' }};
+    const container = document.getElementById('chatHistory');
+    container.innerHTML = '';
+
+    history.forEach((msg) => {
+        let textContent = msg.text || '';
+        // Use marked to parse the markdown (bold, lists, etc)
+        let htmlContent = marked.parse(textContent);
+
+        let mediaHtml = '';
+        if(msg.media_url) {
+            if (msg.mimetype && msg.mimetype.includes('video')) {
+                mediaHtml = `<video src="${msg.media_url}" controls style="max-width: 250px; border-radius: 8px; display:block; margin-bottom:8px; border: 2px solid #4a7c2c;"></video>`;
+            } else {
+                mediaHtml = `<img src="${msg.media_url}" style="max-width: 200px; border-radius: 8px; display:block; margin-bottom:8px; border: 2px solid #4a7c2c;">`;
+            }
+        }
+
+        const html = `
+        <div class="chat-message ${msg.sender}">
+            <div class="bubble">${mediaHtml}${htmlContent}</div>
+            <div class="msg-actions">
+                <span>${msg.timestamp || ''}</span>
+            </div>
+        </div>`;
+        container.innerHTML += html;
+    });
+    container.scrollTop = container.scrollHeight;
+}
+
+let selectedFile = null;
+
+function handleFileSelect(e) {
+    selectedFile = e.target.files[0];
+    if(!selectedFile) return;
+
+    const container = document.getElementById('preview-container');
+    container.innerHTML = '';
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        if (selectedFile.type.startsWith('video/')) {
+            const vid = document.createElement('video');
+            vid.src = e.target.result;
+            vid.style.height = "60px";
+            vid.style.borderRadius = "6px";
+            vid.controls = false;
+            vid.autoplay = true;
+            vid.muted = true;
+            vid.loop = true;
+            container.appendChild(vid);
+        } else {
+            const img = document.createElement('img');
+            img.src = e.target.result;
+            img.className = "preview-thumb";
+            container.appendChild(img);
+        }
+        document.getElementById('media-preview-area').style.display = 'flex';
+    };
+    reader.readAsDataURL(selectedFile);
+}
+
+function clearMedia() {
+    selectedFile = null;
+    document.getElementById('file-upload').value = '';
+    document.getElementById('media-preview-area').style.display = 'none';
+    document.getElementById('preview-container').innerHTML = '';
+}
+
+async function sendMessage() {
+    const input = document.getElementById('chatInput');
+    const txt = input.value.trim();
+    
+    if(!txt && !selectedFile) return; 
+
+    const container = document.getElementById('chatHistory');
+    let userHtml = `<div class="chat-message user"><div class="bubble">`;
+    
+    if(selectedFile) {
+        userHtml += `<b>[Uploading ${selectedFile.name}...]</b><br>`;
+    }
+    userHtml += `${txt}</div></div>`;
+    container.innerHTML += userHtml;
+    container.scrollTop = container.scrollHeight;
+
+    document.getElementById('ai-thinking').style.display = 'block';
+
+    const formData = new FormData();
+    formData.append('message', txt);
+    if(selectedFile) {
+        formData.append('image', selectedFile);
+    }
+
+    try {
+        const res = await fetch(`/api/farm/{{ farm.share_token }}/chat`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await res.json();
+        
+        // Use marked.parse for the real-time AI response too
+        const aiHtml = `<div class="chat-message ai"><div class="bubble">${marked.parse(data.response)}</div></div>`;
+        container.innerHTML += aiHtml;
+        container.scrollTop = container.scrollHeight;
+
+        if(data.telemetry) {
+            if(data.telemetry.temp) document.getElementById('live-temp').innerText = data.telemetry.temp;
+            if(data.telemetry.price) document.getElementById('live-price').innerText = data.telemetry.price;
+            if(data.telemetry.action) document.getElementById('live-action').innerText = data.telemetry.action;
+        }
+
+    } catch (err) {
+        alert("Error connecting to server.");
+        console.error(err);
+    } finally {
+        document.getElementById('ai-thinking').style.display = 'none';
+        input.value = '';
+        clearMedia();
+    }
+}
+
+// --- NEW: Live Polling (Updates the boxes without refreshing) ---
+async function updateTelemetry() {
+    try {
+        const res = await fetch(`/api/farm/{{ farm.share_token }}/telemetry`);
+        const data = await res.json();
+        
+        if (data.temp && data.temp !== "--") {
+            document.getElementById('live-temp').innerText = data.temp;
+        }
+        if (data.price && data.price !== "--") {
+            document.getElementById('live-price').innerText = data.price;
+        }
+        if (data.suggested_action) {
+            document.getElementById('live-action').innerText = data.suggested_action;
+        }
+    } catch (err) {
+        console.log("Polling error:", err);
+    }
+}
+
+// Check for new data every 30 seconds automatically
+setInterval(updateTelemetry, 30000); 
+
+// Also run it once immediately when the page loads
+updateTelemetry();
+
+document.getElementById('chatInput').addEventListener('keypress', function(e) {
+    if(e.key === 'Enter') sendMessage();
+});
+
+renderChat();
+</script>
+{% endblock %}
