@@ -27,6 +27,7 @@ instance/
 .venv
 token.json
 credentials.json
+secret_keys.zip
 goodfarm.db
 temp_uploads/
 celerybeat-schedule

@@ -9,7 +9,7 @@ from config import Config
 
 db = SQLAlchemy()
 login_manager = LoginManager()
-celery = Celery(__name__, broker=Config.BROKER_URL)
+celery = Celery(__name__, broker=Config.broker_url)
 redis_client = redis.Redis(host='localhost', port=6379, db=1, decode_responses=True)
 
 def create_app(config_class=Config):
